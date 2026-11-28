@@ -1,7 +1,7 @@
 name: Knight Mod Launcher
 on:
   push:
-    branches: [knight-mod-kmsettings-validation]
+    branches: [knight-mod-kmsettings-validation, knight-mod-launcher-typography]
   workflow_dispatch:
 permissions:
   contents: read
@@ -70,5 +70,5 @@ jobs:
           name: KMSettings-wxWidgets-Windows-x86
           path: |
             build/kmsettings/bin/KnightModLauncher.exe
-            build/kmsettings/Settings.png
+            build/kmsettings/*.png
           if-no-files-found: error

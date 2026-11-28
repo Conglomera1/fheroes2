@@ -13,6 +13,7 @@
 #include <wx/msw/dc.h>
 #include <wx/msw/wrapwin.h>
 
+#include <algorithm>
 #include <array>
 #include <initializer_list>
 #include <utility>
@@ -56,8 +57,12 @@ namespace
     protected:
         wxSize DoGetBestSize() const override
         {
-            const int padding = _style == ButtonStyle::Tab ? 24 : 20;
-            return wxSize( GetTextExtent( GetLabel() ).x + FromDIP( padding ), FromDIP( _style == ButtonStyle::Tab ? 40 : 30 ) );
+            const bool tab = _style == ButtonStyle::Tab;
+            const wxFont font = tab || _style == ButtonStyle::Primary ? GetFont().Bold() : GetFont();
+            int width = 0;
+            int height = 0;
+            GetTextExtent( GetLabel(), &width, &height, nullptr, nullptr, &font );
+            return wxSize( width + FromDIP( tab ? 24 : 20 ), std::max( FromDIP( tab ? 40 : 30 ), height + FromDIP( 10 ) ) );
         }
 
         bool MSWOnDraw( WXDRAWITEMSTRUCT * item ) override
@@ -134,6 +139,8 @@ namespace
             if ( storage::isFile( _ini ) )
                 km::load( storage::readText( _ini ), _values, false );
             _saved = _values;
+            _interfaceFont = wxSystemSettings::GetFont( wxSYS_DEFAULT_GUI_FONT );
+            _interfaceFont.SetPointSize( std::max( 11, _interfaceFont.GetPointSize() ) );
 
             const wxIcon icon( L"KMSettingsIcon", wxBITMAP_TYPE_ICO_RESOURCE );
             if ( icon.IsOk() )
@@ -179,8 +186,7 @@ namespace
         wxStaticText * text( wxWindow * parent, const wxString & label = {}, const bool bold = false, const int id = wxID_ANY ) const
         {
             auto * item = new wxStaticText( parent, id, label );
-            if ( bold )
-                item->SetFont( item->GetFont().Bold() );
+            item->SetFont( bold ? _interfaceFont.Bold() : _interfaceFont );
             return item;
         }
 
@@ -189,6 +195,7 @@ namespace
                                  const ButtonStyle style = ButtonStyle::Regular )
         {
             auto * item = new LauncherButton( parent, id, label, style );
+            item->SetFont( _interfaceFont );
             item->Bind( wxEVT_BUTTON, [this, handler]( wxCommandEvent & ) {
                 clearHelp();
                 try {
@@ -268,14 +275,16 @@ namespace
             if ( index == km::index( "cap" ) || index == km::index( "increment" ) ) {
                 row.hint = text( row.panel );
                 row.hint->SetForegroundColour( muted );
-                row.hint->SetFont( row.hint->GetFont().Smaller() );
+                wxFont hintFont = _interfaceFont;
+                hintFont.SetPointSize( hintFont.GetPointSize() - 1 );
+                row.hint->SetFont( hintFont );
                 labels->Add( row.hint );
             }
             line->Add( labels, 1, wxALIGN_CENTER_VERTICAL | wxRIGHT, dip( 8 ) );
             row.reset = button( row.panel, L"", [this, index] { resetSetting( index ); } );
             line->Add( row.reset, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, dip( 8 ) );
 
-            const wxSize fieldSize( dip( 150 ), -1 );
+            const wxSize fieldSize( dip( 176 ), -1 );
             switch ( setting.kind ) {
             case km::Kind::Choice:
                 row.input = new wxChoice( row.panel, id, wxDefaultPosition, fieldSize );
@@ -296,12 +305,13 @@ namespace
                 row.input->Bind( wxEVT_TEXT, [this, index]( wxCommandEvent & ) { changed( index ); } );
                 break;
             }
+            row.input->SetFont( _interfaceFont );
             auto * field = new wxBoxSizer( wxHORIZONTAL );
             field->SetMinSize( fieldSize );
             field->Add( row.input, 0, wxALIGN_CENTER_VERTICAL );
             line->Add( field, 0, wxALIGN_CENTER_VERTICAL );
             row.panel->SetSizer( line );
-            column->Add( row.panel, 0, wxEXPAND | wxBOTTOM, dip( 8 ) );
+            column->Add( row.panel, 0, wxEXPAND | wxBOTTOM, dip( 4 ) );
             for ( auto * helpTarget : { static_cast<wxWindow *>( row.label ), static_cast<wxWindow *>( row.reset ), row.input } ) {
                 helpTarget->Bind( wxEVT_ENTER_WINDOW, [this, index, helpTarget]( wxMouseEvent & event ) {
                     clearHelp();
@@ -320,7 +330,10 @@ namespace
         wxBoxSizer * content( wxScrolledWindow * page )
         {
             auto * column = new wxBoxSizer( wxVERTICAL );
-            page->GetSizer()->Add( column, 0, wxEXPAND | wxALL, dip( 20 ) );
+            auto * layout = page->GetSizer();
+            layout->AddSpacer( dip( 16 ) );
+            layout->Add( column, 0, wxEXPAND | wxLEFT | wxRIGHT, dip( 20 ) );
+            layout->AddSpacer( dip( 16 ) );
             return column;
         }
 
@@ -342,6 +355,7 @@ namespace
             _exampleLabel = text( _example );
             _quantity = new wxSpinCtrl( _example, 309, L"3", wxDefaultPosition, wxSize( dip( 82 ), -1 ),
                                         wxSP_ARROW_KEYS, 0, static_cast<int>( Conscription::maxDailyOrder ), 3 );
+            _quantity->SetFont( _interfaceFont );
             _quote = text( _example, L"", true );
             _quote->SetForegroundColour( blue );
             _quantity->Bind( wxEVT_TEXT, [this]( wxCommandEvent & ) { refreshQuote(); } );
@@ -382,8 +396,10 @@ namespace
             }
             requirementsPanel->SetSizer( requirements );
             column->Add( _requirements, 0, wxEXPAND | wxTOP, dip( 6 ) );
-            for ( auto * pane : { _conversion, _requirements } )
+            for ( auto * pane : { _conversion, _requirements } ) {
+                pane->SetFont( _interfaceFont );
                 pane->Bind( wxEVT_COLLAPSIBLEPANE_CHANGED, [this]( wxCollapsiblePaneEvent & ) { fitPage(); } );
+            }
         }
 
         void makeMiscPage()
@@ -774,6 +790,7 @@ namespace
         km::Values _saved{};
         bool _french = false;
         bool _synchronizing = false;
+        wxFont _interfaceFont;
         std::array<SettingRow, km::count> _rows{};
         std::array<LauncherButton *, 3> _tabs{};
         std::array<wxScrolledWindow *, 3> _pages{};
