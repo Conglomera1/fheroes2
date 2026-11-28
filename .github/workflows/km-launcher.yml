@@ -1,7 +1,7 @@
 name: Knight Mod Launcher
 on:
   push:
-    branches: [knight-mod-kmsettings-validation]
+    branches: [knight-mod-kmsettings-validation, knight-mod-launcher-typography]
   workflow_dispatch:
 permissions:
   contents: read
@@ -66,9 +66,10 @@ jobs:
           & packaging/km/launcher/wx/smoke.ps1 -Launcher $exe -GameProbe "$build/game-x64.exe" -Screenshot "$pwd/$build/Settings.png"
           Get-FileHash $exe -Algorithm SHA256
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: KMSettings-wxWidgets-Windows-x86
           path: |
             build/kmsettings/bin/KnightModLauncher.exe
-            build/kmsettings/Settings.png
+            build/kmsettings/*.png
           if-no-files-found: error

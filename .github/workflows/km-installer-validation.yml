@@ -7,59 +7,6 @@ permissions:
   contents: read
   actions: read
 jobs:
-  game:
-    runs-on: windows-2022
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        platform: [x86, x64]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Install dependencies
-        shell: cmd
-        run: script\windows\install_packages.bat
-      - uses: microsoft/setup-msbuild@v2
-      - name: Build public executable
-        shell: cmd
-        run: MSBuild.exe fheroes2-vs2019.vcxproj /m /property:Platform=${{ matrix.platform }} /property:Configuration=Release-SDL2
-      - name: Compile and verify isolated translations
-        run: python script/tools/build_km_languages.py
-      - name: Package and check public profile
-        shell: pwsh
-        run: |
-          $arch = '${{ matrix.platform }}'
-          New-Item -ItemType Directory -Force package/files/data,package/files/lang | Out-Null
-          Copy-Item "build/$arch/Release-SDL2/fheroes2.exe" package/fheroes2KM.exe
-          Copy-Item files/data/resurrection.h2d package/files/data/resurrectionKM.h2d
-          Copy-Item files/data/training_grounds.png,files/data/build_training_grounds.png package/files/data/
-          Copy-Item files/data/yog-portrait.png,files/data/yog-mini.png,files/data/lord-haart-portrait.png,files/data/lord-haart-mini.png package/files/data/
-          Copy-Item files/lang/km_*.mo package/files/lang/
-          Copy-Item packaging/km/knight_mod.ini.default package/
-          Copy-Item LICENSE package/LICENCE
-          git rev-parse HEAD | Out-File -Encoding ascii package/KM_SOURCE_COMMIT.txt
-          $binary = [IO.File]::ReadAllBytes("$pwd/package/fheroes2KM.exe")
-          $pe = [BitConverter]::ToInt32($binary,0x3c)
-          $machine = [BitConverter]::ToUInt16($binary,$pe+4)
-          $expected = if ($arch -eq 'x86') {332} else {34404}
-          if ($machine -ne $expected) {throw 'Wrong executable architecture'}
-          $strings = [Text.Encoding]::ASCII.GetString($binary)
-          foreach ($marker in @('Knight Mod 1.1b','conscription.mode','training_grounds.show_artwork')) {
-            if (-not $strings.Contains($marker)) {throw "Missing mod marker: $marker"}
-          }
-          if (@(Get-ChildItem package/files/lang/*.mo).Count -ne 23) {throw 'Expected 23 isolated catalogs'}
-          if (Test-Path package/fheroes2.cfg) {throw 'Do not overwrite game settings'}
-          $name = "Knight-Mod-1.1b-Game-Windows-$arch.zip"
-          Compress-Archive -Path package/* -DestinationPath $name
-          Get-FileHash $name -Algorithm SHA256
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Knight-Mod-1.1b-Game-Windows-${{ matrix.platform }}
-          path: Knight-Mod-1.1b-Game-Windows-${{ matrix.platform }}.zip
-          if-no-files-found: error
   zip-uninstall:
     runs-on: windows-2025
     timeout-minutes: 7
@@ -167,7 +114,7 @@ jobs:
           Assert-Kept $game $mod
           Assert-Kept $game @('Knight Mod/uninstall/unins000.exe')
   installer:
-    needs: [game, zip-uninstall]
+    needs: zip-uninstall
     runs-on: windows-2025
     timeout-minutes: 16
     steps:
@@ -175,9 +122,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - uses: actions/download-artifact@v4
+      - name: Download the validated x86 and x64 game builds
+        uses: actions/download-artifact@v4
         with:
           pattern: Knight-Mod-1.1b-Game-Windows-*
+          github-token: ${{ github.token }}
+          run-id: 46153727950
           path: input/game
       # Reuse the launcher validated on Windows. Update the run and SHA-256 together for a new launcher version.
       - name: Download the approved x86 launcher
@@ -185,24 +135,34 @@ jobs:
         with:
           name: KMSettings-wxWidgets-Windows-x86
           github-token: ${{ github.token }}
-          run-id: 46151171252
+          run-id: 46169454608
           path: input/launcher
 
       - name: Stage the two architectures and common files
         shell: pwsh
         run: |
+          $gameSource = 'ce6c2d04947a47a4da71e5e65c0763d72a8adb79'
+          $gameHashes = @{
+            x86 = 'b232ae6317e463d97214ca7fff4520867105689de6d60105ebfa30b0cb065304'
+            x64 = 'a81f10df4bf48860cd6a3621f648e68d2a17d6f00ef682b789e60a56abe3f240'
+          }
           foreach ($arch in @('x86', 'x64')) {
             $name = "Knight-Mod-1.1b-Game-Windows-$arch"
             Expand-Archive "input/game/$name/$name.zip" "input/$arch"
+            $source = (Get-Content "input/$arch/KM_SOURCE_COMMIT.txt" -Raw).Trim()
+            $game = "input/$arch/fheroes2KM.exe"
+            if ($source -ne $gameSource -or (Get-FileHash -LiteralPath $game -Algorithm SHA256).Hash -ne $gameHashes[$arch]) {
+              throw "Unexpected $arch game build"
+            }
             New-Item -ItemType Directory "payload/$arch" -Force | Out-Null
-            Copy-Item "input/$arch/fheroes2KM.exe" "payload/$arch"
+            Copy-Item -LiteralPath $game -Destination "payload/$arch"
           }
 
           $launcher = @(Get-ChildItem input/launcher -Recurse -Filter KnightModLauncher.exe)
           if ($launcher.Count -ne 1) {
             throw 'Expected one approved launcher executable'
           }
-          $approvedLauncherSha256 = '275b3e0f15082ddf4f9c82f85fd262a80f1c5c7b02b7a020d7810b9c6add6ae8'
+          $approvedLauncherSha256 = '8893108bddf36fe5ed6ff75ec1161a3f0055e1182b065f7966d410867f66b97a'
           $launcherHash = Get-FileHash -LiteralPath $launcher[0].FullName -Algorithm SHA256
           if ($launcherHash.Hash -ne $approvedLauncherSha256) {
             throw "Unexpected launcher SHA-256: $($launcherHash.Hash)"
