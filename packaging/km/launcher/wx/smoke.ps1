@@ -13,7 +13,9 @@ public static class KMWindow {
     private delegate bool WindowCallback(IntPtr child, IntPtr ignored);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, WindowCallback callback, IntPtr ignored);
     [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr child);
+    [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr dialog, int id);
     [DllImport("user32.dll")] private static extern IntPtr GetParent(IntPtr child);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out int processId);
     [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr window, int message, IntPtr param, IntPtr data);
     [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
     private static extern IntPtr TextMessage(IntPtr window, int message, IntPtr size, StringBuilder text);
@@ -46,6 +48,12 @@ public static class KMWindow {
     }
     public static void Cancel(IntPtr window) {
         PostMessage(window, 0x10, IntPtr.Zero, IntPtr.Zero);
+    }
+    public static IntPtr FindVisibleDialog(string title, int launcherProcess) {
+        var dialog = FindWindow("#32770", title);
+        int ownerProcess;
+        return IsWindowVisible(dialog) && GetWindowThreadProcessId(dialog, out ownerProcess) != 0 && ownerProcess == launcherProcess
+            ? dialog : IntPtr.Zero;
     }
 }
 '@
@@ -137,9 +145,15 @@ try {
     Wait-For { [KMWindow]::IsWindowVisible([KMWindow]::Find($window, 307)) } 'Miscellaneous is missing profiles'
     foreach ($dialog in @(@(307, 'Save As'), @(308, 'Load Profile'))) {
         Click-Control $dialog[0]
-        Wait-For { [KMWindow]::FindWindow('#32770', $dialog[1]) -ne [IntPtr]::Zero } "Profile dialog $($dialog[1]) did not open"
-        [KMWindow]::Cancel([KMWindow]::FindWindow('#32770', $dialog[1]))
-        Wait-For { [KMWindow]::FindWindow('#32770', $dialog[1]) -eq [IntPtr]::Zero } "Profile dialog $($dialog[1]) did not close"
+        Wait-For {
+            $fileDialog = [KMWindow]::FindVisibleDialog($dialog[1], $process.Id)
+            $fileDialog -ne [IntPtr]::Zero -and [KMWindow]::IsWindowVisible([KMWindow]::GetDlgItem($fileDialog, 2))
+        } "Profile dialog $($dialog[1]) did not open"
+        $fileDialog = [KMWindow]::FindVisibleDialog($dialog[1], $process.Id)
+        if (![KMWindow]::Click([KMWindow]::GetDlgItem($fileDialog, 2))) {
+            throw "Could not click Cancel in the $($dialog[1]) dialog"
+        }
+        Wait-For { ![KMWindow]::IsWindowVisible($fileDialog) } "Profile dialog $($dialog[1]) did not close"
     }
     Click-Control 304
     Wait-For { Test-Path -LiteralPath (Join-Path $game.FullName 'launcher-probe.txt') } 'Play did not start the adjacent x64 game'

@@ -66,6 +66,7 @@ jobs:
           & packaging/km/launcher/wx/smoke.ps1 -Launcher $exe -GameProbe "$build/game-x64.exe" -Screenshot "$pwd/$build/Settings.png"
           Get-FileHash $exe -Algorithm SHA256
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
           name: KMSettings-wxWidgets-Windows-x86
           path: |
