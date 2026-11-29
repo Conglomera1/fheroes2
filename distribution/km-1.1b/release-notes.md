@@ -1,6 +1,6 @@
 Knight Mod is an independent mod for **fheroes2** that gives the Knight faction a choice about how to use its Peasants.
 
-## New to Knight Mod?
+## What does it add?
 
 **Taxpayer.** Keep a Farm in a Knight town or castle and each Peasant stationed there earns **2 gold per day** by default. Peasants in the garrison and in a visiting hero's army both count.
 
@@ -19,6 +19,16 @@ With several Knight towns, you can keep Farms to fund your kingdom and train tro
 - **A Windows launcher.** Adjust taxation, conscription and Training Grounds requirements before starting the game. You can save profiles to switch between balance setups.
 - **AI improvements.** Computer players set their own training orders and budgets in adjustable mode and do a better job of keeping Peasants available for training.
 
+![Setting tomorrow’s training order in a Knight town](https://raw.githubusercontent.com/Conglomera1/fheroes2/614e4740cc08053702ea865057f0b83885b68ac5/distribution/km-1.1b/screenshots/daily-conscription.png)
+
+![Knight Mod Launcher showing taxation and conscription settings](https://raw.githubusercontent.com/Conglomera1/fheroes2/614e4740cc08053702ea865057f0b83885b68ac5/distribution/km-1.1b/screenshots/knight-mod-launcher.png)
+
+## Experimenting with balance
+
+Finding the right balance is the main purpose of this beta. There are **37 settings** you can tweak through the **Knight Mod Launcher** or directly in **`knight_mod.ini`**. They cover taxation, the optional taxpayer cap per Farm, conversion costs, building requirements, conscription modes, tiered training fees, fixed daily quotas, training success rate and troop composition. If the game is already running, restart it to apply your changes.
+
+The package includes **Readme files and PDF Testing and Balance Guides in English and French**. The guides have a clickable table of contents and a complete INI reference. They explain how the mechanics work and suggest what to look for in a test game when deciding whether it’s worth turning a Farm into Training Grounds. You can open the guide directly from the launcher.
+
 ## Windows downloads
 
 The mod is based on **fheroes2 1.1.17**. You need a working fheroes2 installation with the original Heroes II data. Both downloads support Windows x86 and x64.
@@ -26,7 +36,7 @@ The mod is based on **fheroes2 1.1.17**. You need a working fheroes2 installatio
 - **Setup:** Run `fheroes2_KM-1.1b_Windows_Setup.exe` and point it to the folder containing `fheroes2.exe`.
 - **Manual ZIP:** Open `fheroes2_KM-1.1b_Windows.zip`, follow `Installation.txt` and choose the inner archive that matches your existing fheroes2 installation.
 
-Launch `KnightModLauncher.exe` to adjust settings and start the mod, or use `fheroes2KM.exe` to launch it directly. Both packages include English and French Readmes and testing and balance guides.
+Launch `KnightModLauncher.exe` to adjust settings and start the mod, or use `fheroes2KM.exe` to launch it directly.
 
 Knight Mod uses the same default save folder as fheroes2. Rename any autosaves and quicksaves you want to keep before playing. Saves created by Knight Mod require a compatible mod build.
 
