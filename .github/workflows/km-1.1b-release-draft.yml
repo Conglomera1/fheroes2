@@ -1,41 +1,25 @@
-name: Verify the Knight Mod 1.1b draft source
+name: Verify the Knight Mod 1.1b draft
 on:
   push:
     branches: [km-1.1b-publication]
     paths:
       - '.github/workflows/km-1.1b-release-draft.yml'
 permissions:
-  contents: write
-concurrency:
-  group: knight-mod-1-1b-release-draft
-  cancel-in-progress: false
+  contents: read
 jobs:
-  retarget:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Keep the intended tag and cleaned source on the draft
+      - name: Check the draft source, tag and approved packages
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_COMMIT: 'd74df9d7f5970b756b39fb7ac5ff07035a8ac9e6'
-          PREVIOUS_COMMIT: '1ca0c31695434706ca4ee44fdff11303677eb4b5'
-          DRAFT_PLACEHOLDER: 'untagged-93babfc298c15747df68'
         run: |
           set -euo pipefail
-          release="repos/$GITHUB_REPOSITORY/releases/462642179"
-          gh api "$release" > before.json
-          jq -e --arg previous "$PREVIOUS_COMMIT" --arg target "$SOURCE_COMMIT" --arg placeholder "$DRAFT_PLACEHOLDER" '
-            .draft and .prerelease and (.tag_name == "km-1.1b" or .tag_name == $placeholder)
-            and (.target_commitish == $previous or .target_commitish == $target)
-            and ([.assets[].id] | sort) == [809765229, 809765231]
-          ' before.json
-          if jq -e --arg target "$SOURCE_COMMIT" '.tag_name == "km-1.1b" and .target_commitish == $target' before.json >/dev/null; then
-            cp before.json after.json
-          else
-            gh api --method PATCH "$release" -f tag_name=km-1.1b -f target_commitish="$SOURCE_COMMIT" -F draft=true > after.json
-          fi
-          jq -e --arg target "$SOURCE_COMMIT" '.draft and .prerelease and .tag_name == "km-1.1b" and .target_commitish == $target' after.json
-          jq -S 'del(.tag_name, .target_commitish, .updated_at)' before.json > unchanged-before.json
-          jq -S 'del(.tag_name, .target_commitish, .updated_at)' after.json > unchanged-after.json
-          diff -u unchanged-before.json unchanged-after.json
-          echo 'Draft tag, source revision, notes and both uploaded assets verified.'
+          gh api "repos/$GITHUB_REPOSITORY/releases/462642179" | jq -e '
+            .draft and .prerelease and .tag_name == "km-1.1b"
+            and .target_commitish == "d74df9d7f5970b756b39fb7ac5ff07035a8ac9e6"
+            and (.assets | length) == 2
+            and (.assets | any(.id == 809765231 and .name == "fheroes2_KM-1.1b_Windows.zip" and .digest == "sha256:1a71abc49bbec276ae60ed19638e3e8dd57e0e59594b3ee5ba2d49e2f3848ec6" and .size == 15282247 and .state == "uploaded"))
+            and (.assets | any(.id == 809765229 and .name == "fheroes2_KM-1.1b_Windows_Setup.exe" and .digest == "sha256:873d64297d5e60c6dbc358e3dcfb3df5947f00ef8ca897762351b6821561db7a" and .size == 8663689 and .state == "uploaded"))
+          '
