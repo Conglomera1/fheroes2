@@ -7,114 +7,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  zip-uninstall:
-    runs-on: windows-2025
-    timeout-minutes: 7
-    steps:
-      - uses: actions/checkout@v4
-      - name: Run the batch in a disposable fheroes2 folder
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $batch = Get-Content packaging/km/zip/Uninstall_KM.bat -Raw
-          $batch = $batch -replace '\r?\n', "`r`n"
-          $root = Join-Path $env:RUNNER_TEMP 'Knight Mod ! et &'
-          $game = Join-Path $root 'fheroes2'
-          $env:APPDATA = Join-Path $root 'AppData'
-          $env:HOME = Join-Path $root 'Home'
-          $settings = Join-Path $env:HOME '.fheroes2'
-          $otherSettings = Join-Path $env:APPDATA 'fheroes2'
-          $script = Join-Path $game 'Uninstall_KM.bat'
-          $mod = @(
-            'fheroes2KM.exe','KnightModLauncher.exe','Knight Mod/knight_mod.ini.default',
-            'Knight Mod/files/data/resurrectionKM.h2d','Knight Mod/files/data/training_grounds.png',
-            'Knight Mod/files/data/build_training_grounds.png',
-            'Knight Mod/files/data/yog-portrait.png',
-            'Knight Mod/files/data/yog-mini.png',
-            'Knight Mod/files/data/lord-haart-portrait.png',
-            'Knight Mod/files/data/lord-haart-mini.png',
-            'Knight Mod/files/lang/km_fr.mo','Knight Mod/files/lang/km_vi.mo',
-            'Knight Mod/docs/Readme.txt','Knight Mod/docs/Readme_FR.txt',
-            'Knight Mod/docs/LICENCE.txt','Knight Mod/docs/Testing_and_Balance_Guide.pdf',
-            'Knight Mod/docs/Guide_de_Test_et_Equilibrage.pdf'
-          )
-          # km_en.mo is not distributed. Keep it as a sentinel.
-          $kept = @(
-            'fheroes2.exe','Readme.txt','files/data/resurrection.h2d',
-            'files/lang/fr.mo','files/lang/km_fr.mo','files/lang/km_en.mo','docs/Knight Mod/Personal note.txt','Knight Mod/docs/Personal note.txt'
-          )
-          function Write-Fixture($folder,$name) {
-            $file = Join-Path $folder $name
-            New-Item -ItemType Directory (Split-Path $file) -Force | Out-Null
-            Set-Content -LiteralPath $file -Value $name
-          }
-          function Install-Fixture {
-            foreach ($name in $mod + $kept) { Write-Fixture $game $name }
-            foreach ($name in @('knight_mod.ini','knight_mod_launcher.language','kept-profile.ini','save/autosave.sav')) {
-              Write-Fixture $settings $name
-            }
-            Write-Fixture $otherSettings 'knight_mod.ini'
-            [IO.File]::WriteAllText($script,$batch,[Text.Encoding]::ASCII)
-          }
-          function Invoke-Batch($answers,$expected) {
-            $inputFile = Join-Path $root 'answers.txt'
-            $outputFile = Join-Path $root 'output.txt'
-            $errorFile = Join-Path $root 'stderr.txt'
-            [IO.File]::WriteAllText($inputFile,$answers,[Text.Encoding]::ASCII)
-            $start = @{
-              FilePath = $env:ComSpec
-              ArgumentList = '/d /c Uninstall_KM.bat'
-              WorkingDirectory = $game
-              RedirectStandardInput = $inputFile
-              RedirectStandardOutput = $outputFile
-              RedirectStandardError = $errorFile
-              PassThru = $true
-            }
-            $proc = Start-Process @start
-            if (!$proc.WaitForExit(20000)) { Stop-Process -Id $proc.Id -Force; throw 'Uninstaller stalled' }
-            Get-Content -LiteralPath $outputFile,$errorFile
-            if ($proc.ExitCode -ne $expected) { throw "Uninstaller exit code $($proc.ExitCode), expected $expected" }
-          }
-          function Assert-Kept($folder,$items) {
-            foreach ($name in $items) {
-              if ((Get-Content -LiteralPath (Join-Path $folder $name) -Raw).Trim() -ne $name) {
-                throw "Modified or removed a preserved file: $name"
-              }
-            }
-          }
-          function Assert-Uninstalled {
-            foreach ($name in $mod) {
-              if (Test-Path -LiteralPath (Join-Path $game $name)) { throw "Mod file left behind: $name" }
-            }
-            if (Test-Path -LiteralPath $script) { throw 'Batch did not remove itself' }
-            Assert-Kept $game $kept
-            Assert-Kept $settings @('kept-profile.ini','save/autosave.sav')
-            Assert-Kept $otherSettings @('knight_mod.ini')
-          }
-
-          Install-Fixture
-          Invoke-Batch "N`r`n" 0
-          Assert-Kept $game $mod
-          if (!(Test-Path -LiteralPath $script)) { throw 'Cancel removed the batch' }
-
-          Invoke-Batch "Y`r`nN`r`n`r`n" 0
-          Assert-Uninstalled
-          Assert-Kept $settings @('knight_mod.ini','knight_mod_launcher.language')
-
-          Install-Fixture
-          Invoke-Batch "Y`r`nY`r`n`r`n" 0
-          Assert-Uninstalled
-          foreach ($name in @('knight_mod.ini','knight_mod_launcher.language')) {
-            if (Test-Path -LiteralPath (Join-Path $settings $name)) { throw "Settings were not removed: $name" }
-          }
-
-          Install-Fixture
-          Write-Fixture $game 'Knight Mod/uninstall/unins000.exe'
-          Invoke-Batch "`r`n" 1
-          Assert-Kept $game $mod
-          Assert-Kept $game @('Knight Mod/uninstall/unins000.exe')
   installer:
-    needs: zip-uninstall
     runs-on: windows-2025
     timeout-minutes: 16
     steps:
@@ -188,21 +81,17 @@ jobs:
           if ((Get-FileHash $compilerSetup).Hash -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') { throw 'Unexpected Inno Setup download' }
           $install = Start-Process $compilerSetup -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$compilerFolder`"" -Wait -PassThru
           if ($install.ExitCode) { throw "Inno Setup installation failed: $($install.ExitCode)" }
-          & "$compilerFolder/ISCC.exe" "/DPayloadDir=$pwd/payload" "/O$pwd/out" packaging/km/installer/knight-mod.iss
+          python packaging/km/installer/foreground-language.py "$compilerFolder/Setup.e32"
+          if ($LASTEXITCODE) { throw 'Unable to set the language dialog to stay on top' }
+          & "$compilerFolder/ISCC.exe" /DForegroundLanguage "/DPayloadDir=$pwd/payload" "/O$pwd/out" packaging/km/installer/knight-mod.iss
           if ($LASTEXITCODE) { throw 'Knight Mod setup compilation failed' }
 
       - name: Test installation and uninstallation on Windows
         shell: pwsh
         run: ./packaging/km/installer/smoke.ps1 -Installer out/fheroes2_KM-1.1b_Windows_Setup.exe -Payload payload
 
-      - name: Build and verify the manual ZIP
-        shell: pwsh
-        run: python packaging/km/zip/build.py payload out/fheroes2_KM-1.1b_Windows.zip
-
       - uses: actions/upload-artifact@v4
         with:
           name: Knight-Mod-1.1b-Windows
-          path: |
-            out/fheroes2_KM-1.1b_Windows_Setup.exe
-            out/fheroes2_KM-1.1b_Windows.zip
+          path: out/fheroes2_KM-1.1b_Windows_Setup.exe
           if-no-files-found: error

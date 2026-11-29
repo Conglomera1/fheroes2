@@ -26,6 +26,11 @@ WizardStyle=modern
 SolidCompression=yes
 RestartApplications=no
 ShowLanguageDialog=yes
+#ifdef ForegroundLanguage
+; The CI build checks the original compiler bundle before patching its language form.
+DisablePrecompiledFileVerifications=setup
+VersionInfoDescription=Knight Mod Setup (modified Inno Setup 7.1.1)
+#endif
 LanguageDetectionMethod=uilanguage
 
 [Languages]

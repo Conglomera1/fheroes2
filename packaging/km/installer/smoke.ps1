@@ -26,6 +26,47 @@ function RunSetup($Executable, $Name, $Options, [switch]$Reject) {
     }
 }
 
+function TestLanguageDialog {
+    Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class LanguageDialog {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindow(string className, string title);
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    public static extern int GetExtendedStyle(IntPtr window, int index);
+    [DllImport("user32.dll")]
+    public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+}
+'@
+
+    $process = Start-Process -FilePath $Installer -ArgumentList '/NORESTART' -PassThru
+    try {
+        $timeout = (Get-Date).AddSeconds(25)
+        do {
+            $dialog = [LanguageDialog]::FindWindow('TSelectLanguageForm', $null)
+            if ($dialog -ne [IntPtr]::Zero -and [LanguageDialog]::IsWindowVisible($dialog)) { break }
+            Start-Sleep -Milliseconds 100
+        } while (!$process.HasExited -and (Get-Date) -lt $timeout)
+        # GWL_EXSTYLE = -20, WS_EX_TOPMOST = 8.
+        if ($dialog -eq [IntPtr]::Zero -or ![LanguageDialog]::IsWindowVisible($dialog) -or
+            !([LanguageDialog]::GetExtendedStyle($dialog, -20) -band 8)) {
+            throw 'The initial language dialog is missing or can stay behind ordinary windows'
+        }
+        # Close the language picker without installing anything.
+        if (![LanguageDialog]::PostMessage($dialog, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) -or
+            !$process.WaitForExit(15000) -or $process.ExitCode -eq 0) {
+            throw 'Unable to cancel the initial language dialog'
+        }
+        Write-Host 'PASS initial language dialog is visible above ordinary windows and can be cancelled'
+    } finally {
+        if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
+    }
+}
+
 function Snapshot($Folder) {
     $map = @{}
     foreach ($file in Get-ChildItem -LiteralPath $Folder -Recurse -File -Force) {
@@ -49,6 +90,14 @@ $header = [BitConverter]::ToInt32($exe, 0x3c)
 if ([BitConverter]::ToUInt16($exe, 0) -ne 0x5a4d -or [BitConverter]::ToUInt32($exe, $header) -ne 0x4550 -or
     [BitConverter]::ToUInt16($exe, $header + 4) -ne 0x14c -or [BitConverter]::ToUInt16($exe, $header + 24) -ne 0x10b) {
     throw 'The installer is not an x86 executable'
+}
+
+TestLanguageDialog
+
+$docs = Join-Path $Payload 'common/Knight Mod/docs'
+if (!(Select-String -LiteralPath "$docs/Readme.txt" -SimpleMatch 'November 29, 2026' -Quiet) -or
+    !(Select-String -LiteralPath "$docs/Readme_FR.txt" -SimpleMatch '29 novembre 2026' -Quiet)) {
+    throw 'Expected both Readme files dated November 29, 2026'
 }
 
 $fixtures = @{
