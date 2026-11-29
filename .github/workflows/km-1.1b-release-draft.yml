@@ -5,7 +5,8 @@ on:
     paths:
       - '.github/workflows/km-1.1b-release-draft.yml'
 permissions:
-  contents: read
+  # GitHub requires push access to read unpublished releases.
+  contents: write
 jobs:
   verify:
     runs-on: ubuntu-latest
