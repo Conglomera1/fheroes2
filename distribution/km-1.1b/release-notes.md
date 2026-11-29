@@ -1,4 +1,16 @@
-Knight Mod gives the Knight faction a population to manage. Keep Peasants in towns with Farms for tax income, or train them to expand your infantry recruitment.
+Knight Mod is an independent mod for **fheroes2** that gives the Knight faction a choice about how to use its Peasants.
+
+## New to Knight Mod?
+
+**Taxpayer.** Keep a Farm in a Knight town or castle and each Peasant stationed there earns **2 gold per day** by default. Peasants in the garrison and in a visiting hero's army both count.
+
+**Peasant Conscription.** Convert the Farm into **Training Grounds** to turn Peasants into Archers, Pikemen and Swordsmen. The trained troops join the town's recruitment pools and are bought at their usual price. While the Training Grounds are active, the town gives up the Farm's Peasant growth bonus and tax income. You can convert them back into a Farm.
+
+| The Peasant's Taxpayer ability | Training Grounds in a Knight town |
+| --- | --- |
+| ![Peasant information window showing the Taxpayer ability](https://raw.githubusercontent.com/Conglomera1/fheroes2/273a34d43b4db394c9db8087cfdf8b77ab33010d/distribution/screenshots/taxpayer-ability.png) | ![Training Grounds circled in the town of Woodhaven](https://raw.githubusercontent.com/Conglomera1/fheroes2/dfaae84dff81e8dca5c0905cbb275b67ffee9bd8/distribution/screenshots/training-grounds-town.png) |
+
+With several Knight towns, you can keep Farms to fund your kingdom and train troops in towns closer to the front.
 
 ## What's new in 1.1b
 
