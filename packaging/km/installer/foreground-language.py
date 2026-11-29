@@ -6,6 +6,9 @@ from ctypes import wintypes
 from pathlib import Path
 
 
+kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+
 def short_string(value):
     return bytes([len(value)]) + value
 
@@ -20,7 +23,10 @@ def patch_form(form):
 
 
 def winapi(name, result, *arguments):
-    return ctypes.WINFUNCTYPE(result, *arguments, use_last_error=True)((name, "kernel32"))
+    function = getattr(kernel32, name)
+    function.restype = result
+    function.argtypes = arguments
+    return function
 
 
 def checked(result):

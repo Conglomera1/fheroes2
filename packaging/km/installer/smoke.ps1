@@ -33,7 +33,7 @@ using System.Runtime.InteropServices;
 
 public static class LanguageDialog {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    public static extern IntPtr FindWindow(string className, string title);
+    public static extern IntPtr FindWindow(string className, IntPtr title);
     [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
@@ -47,7 +47,7 @@ public static class LanguageDialog {
     try {
         $timeout = (Get-Date).AddSeconds(25)
         do {
-            $dialog = [LanguageDialog]::FindWindow('TSelectLanguageForm', $null)
+            $dialog = [LanguageDialog]::FindWindow('TSelectLanguageForm', [IntPtr]::Zero)
             if ($dialog -ne [IntPtr]::Zero -and [LanguageDialog]::IsWindowVisible($dialog)) { break }
             Start-Sleep -Milliseconds 100
         } while (!$process.HasExited -and (Get-Date) -lt $timeout)
