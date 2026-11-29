@@ -1,4 +1,4 @@
-name: Retarget the Knight Mod 1.1b draft
+name: Verify the Knight Mod 1.1b draft source
 on:
   push:
     branches: [km-1.1b-publication]
@@ -14,22 +14,28 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Update only the draft source revision
+      - name: Keep the intended tag and cleaned source on the draft
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_COMMIT: 'd74df9d7f5970b756b39fb7ac5ff07035a8ac9e6'
           PREVIOUS_COMMIT: '1ca0c31695434706ca4ee44fdff11303677eb4b5'
+          DRAFT_PLACEHOLDER: 'untagged-93babfc298c15747df68'
         run: |
           set -euo pipefail
           release="repos/$GITHUB_REPOSITORY/releases/462642179"
           gh api "$release" > before.json
-          jq -e --arg previous "$PREVIOUS_COMMIT" '
-            .draft and .prerelease and .tag_name == "km-1.1b" and .target_commitish == $previous
+          jq -e --arg previous "$PREVIOUS_COMMIT" --arg target "$SOURCE_COMMIT" --arg placeholder "$DRAFT_PLACEHOLDER" '
+            .draft and .prerelease and (.tag_name == "km-1.1b" or .tag_name == $placeholder)
+            and (.target_commitish == $previous or .target_commitish == $target)
             and ([.assets[].id] | sort) == [809765229, 809765231]
           ' before.json
-          gh api --method PATCH "$release" -f target_commitish="$SOURCE_COMMIT" > after.json
-          jq -e --arg target "$SOURCE_COMMIT" '.target_commitish == $target' after.json
-          jq -S 'del(.target_commitish, .updated_at)' before.json > unchanged-before.json
-          jq -S 'del(.target_commitish, .updated_at)' after.json > unchanged-after.json
+          if jq -e --arg target "$SOURCE_COMMIT" '.tag_name == "km-1.1b" and .target_commitish == $target' before.json >/dev/null; then
+            cp before.json after.json
+          else
+            gh api --method PATCH "$release" -f tag_name=km-1.1b -f target_commitish="$SOURCE_COMMIT" -F draft=true > after.json
+          fi
+          jq -e --arg target "$SOURCE_COMMIT" '.draft and .prerelease and .tag_name == "km-1.1b" and .target_commitish == $target' after.json
+          jq -S 'del(.tag_name, .target_commitish, .updated_at)' before.json > unchanged-before.json
+          jq -S 'del(.tag_name, .target_commitish, .updated_at)' after.json > unchanged-after.json
           diff -u unchanged-before.json unchanged-after.json
-          echo 'Draft retargeted. Release notes, draft status, and both uploaded assets are unchanged.'
+          echo 'Draft tag, source revision, notes and both uploaded assets verified.'
