@@ -1,0 +1,64 @@
+name: Prepare Knight Mod 1.1b release draft
+on:
+  push:
+    branches: [km-1.1b-publication]
+    paths:
+      - '.github/workflows/km-1.1b-release-draft.yml'
+      - 'distribution/km-1.1b/**'
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: knight-mod-1-1b-release-draft
+  cancel-in-progress: false
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download the prior ZIP as the archive delta base
+        uses: actions/download-artifact@v4
+        with:
+          name: Knight-Mod-1.1b-Windows
+          github-token: ${{ github.token }}
+          run-id: 46177711009
+          path: reference
+      - name: Download the tested November 29 Setup
+        uses: actions/download-artifact@v4
+        with:
+          name: Knight-Mod-1.1b-Windows
+          github-token: ${{ github.token }}
+          run-id: 46302006306
+          path: release
+      - name: Restore and verify the exact user-supplied ZIP
+        run: |
+          set -euo pipefail
+          echo 'd0bf06f64ea6fa2bc77d46dbe0706ab27c091866771919a4c4aaa20d0acf6031  reference/fheroes2_KM-1.1b_Windows.zip' | sha256sum -c -
+          zstd -d --patch-from=reference/fheroes2_KM-1.1b_Windows.zip distribution/km-1.1b/fheroes2_KM-1.1b_Windows.zst -o release/fheroes2_KM-1.1b_Windows.zip
+          sha256sum -c <<'CHECKSUMS'
+          1a71abc49bbec276ae60ed19638e3e8dd57e0e59594b3ee5ba2d49e2f3848ec6  release/fheroes2_KM-1.1b_Windows.zip
+          873d64297d5e60c6dbc358e3dcfb3df5947f00ef8ca897762351b6821561db7a  release/fheroes2_KM-1.1b_Windows_Setup.exe
+          CHECKSUMS
+      - name: Create and verify the prerelease draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view km-1.1b --json isDraft >/dev/null 2>&1; then
+            echo 'A release already exists for km-1.1b.'
+            exit 1
+          fi
+          gh release create km-1.1b release/fheroes2_KM-1.1b_Windows.zip release/fheroes2_KM-1.1b_Windows_Setup.exe \
+            --target 1ca0c31695434706ca4ee44fdff11303677eb4b5 \
+            --title 'Knight Mod 1.1b - Taxpayer & Peasant Conscription' \
+            --draft --prerelease --notes-file distribution/km-1.1b/release-notes.md
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[] | select(.tag_name=="km-1.1b")' > draft.json
+          jq -e '.draft and .prerelease and (.assets | length == 2)' draft.json
+          for path in release/*; do
+            name=$(basename "$path")
+            digest="sha256:$(sha256sum "$path" | cut -d" " -f1)"
+            bytes=$(stat -c%s "$path")
+            jq -e --arg name "$name" --arg digest "$digest" --argjson bytes "$bytes" \
+              '.assets | any(.name == $name and .digest == $digest and .size == $bytes and .state == "uploaded")' draft.json
+          done
