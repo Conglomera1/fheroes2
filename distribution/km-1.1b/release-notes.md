@@ -19,9 +19,9 @@ With several Knight towns, you can keep Farms to fund your kingdom and train tro
 - **A Windows launcher.** Adjust taxation, conscription and Training Grounds requirements before starting the game. You can save profiles to switch between balance setups.
 - **AI improvements.** Computer players set their own training orders and budgets in adjustable mode and do a better job of keeping Peasants available for training.
 
-![Setting tomorrow’s training order in a Knight town](https://raw.githubusercontent.com/Conglomera1/fheroes2/614e4740cc08053702ea865057f0b83885b68ac5/distribution/km-1.1b/screenshots/daily-conscription.png)
-
-![Knight Mod Launcher showing taxation and conscription settings](https://raw.githubusercontent.com/Conglomera1/fheroes2/614e4740cc08053702ea865057f0b83885b68ac5/distribution/km-1.1b/screenshots/knight-mod-launcher.png)
+| Daily conscription in-game | Knight Mod Launcher |
+| --- | --- |
+| <img src="https://raw.githubusercontent.com/Conglomera1/fheroes2/614e4740cc08053702ea865057f0b83885b68ac5/distribution/km-1.1b/screenshots/daily-conscription.png" alt="Setting tomorrow’s training order in a Knight town" width="340"> | <img src="https://raw.githubusercontent.com/Conglomera1/fheroes2/614e4740cc08053702ea865057f0b83885b68ac5/distribution/km-1.1b/screenshots/knight-mod-launcher.png" alt="Knight Mod Launcher showing taxation and conscription settings" width="340"> |
 
 ## Experimenting with balance
 

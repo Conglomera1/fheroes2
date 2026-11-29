@@ -36,7 +36,7 @@ jobs:
           if cmp -s "$notes" before.md; then
             cp before.json after.json
           else
-            echo 'c176af3e1f80c92e2cab9e0529cf6b79c408401f390edbf751d0a5bba6ddc8bb  before.md' | sha256sum -c -
+            echo '83815bc8070cf99bb01907bb3a58581d6dc510e2ece1eecd889efb388f8d9f41  before.md' | sha256sum -c -
             jq -n --arg source "$SOURCE_COMMIT" --rawfile notes "$notes" '
               {tag_name:"km-1.1b", target_commitish:$source, draft:true, prerelease:true, body:$notes}
             ' | gh api --method PATCH "$release" --input - > after.json
