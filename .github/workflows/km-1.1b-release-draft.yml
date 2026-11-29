@@ -1,4 +1,4 @@
-name: Publish the Knight Mod 1.1b prerelease
+name: Update the Knight Mod 1.1b draft notes
 on:
   push:
     branches: [km-1.1b-publication]
@@ -11,38 +11,39 @@ concurrency:
   group: knight-mod-1-1b-release-draft
   cancel-in-progress: false
 jobs:
-  publish:
+  update:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Publish the approved draft and verify the release
+      - name: Update the draft notes and verify the release
         env:
           GH_TOKEN: ${{ github.token }}
           SOURCE_COMMIT: 'd74df9d7f5970b756b39fb7ac5ff07035a8ac9e6'
-          EXPECTED_ASSETS: '[{"id":809765229,"name":"fheroes2_KM-1.1b_Windows_Setup.exe","digest":"sha256:873d64297d5e60c6dbc358e3dcfb3df5947f00ef8ca897762351b6821561db7a"},{"id":809765231,"name":"fheroes2_KM-1.1b_Windows.zip","digest":"sha256:1a71abc49bbec276ae60ed19638e3e8dd57e0e59594b3ee5ba2d49e2f3848ec6"}]'
         run: |
           set -euo pipefail
-          repo="repos/$GITHUB_REPOSITORY"
-          release="$repo/releases/462642179"
-          tag='km-1.1b'
+          release="repos/$GITHUB_REPOSITORY/releases/462642179"
           notes='distribution/km-1.1b/release-notes.md'
-          verify_release() {
-            jq -e --arg tag "$tag" --arg source "$SOURCE_COMMIT" --argjson assets "$EXPECTED_ASSETS" '
-              .tag_name == $tag and .target_commitish == $source and .prerelease
-              and ([.assets[] | select(.state == "uploaded") | {id, name, digest}] | sort_by(.id)) == $assets
+          verify() {
+            jq -e --arg source "$SOURCE_COMMIT" '
+              .draft and .prerelease and .tag_name == "km-1.1b" and .target_commitish == $source
+              and (.assets | length) == 2
             ' "$1"
-            jq -r -j .body "$1" > release-notes.md
-            cmp "$notes" release-notes.md
           }
           gh api "$release" > before.json
-          verify_release before.json
-          jq -e '.draft and .published_at == null' before.json
-          gh api "$repo/git/matching-refs/tags/$tag" | jq -e --arg tag "$tag" --arg source "$SOURCE_COMMIT" '
-            all(.[] | select(.ref == ("refs/tags/" + $tag)); .object.type == "commit" and .object.sha == $source)
-          '
-          gh api --method PATCH "$release" -F draft=false > after.json
-          verify_release after.json
-          jq -e '(.draft | not) and .published_at != null' after.json
-          gh api "$repo/git/ref/tags/$tag" | jq -e --arg source "$SOURCE_COMMIT" '.object.type == "commit" and .object.sha == $source'
-          jq -r .html_url after.json
+          verify before.json
+          jq -r -j .body before.json > before.md
+          if cmp -s "$notes" before.md; then
+            cp before.json after.json
+          else
+            echo '112fe3f24d25c0a8414416034e24b1fd5ff14d3e89ce54e4cdb476d11a852392  before.md' | sha256sum -c -
+            jq -n --arg source "$SOURCE_COMMIT" --rawfile notes "$notes" '
+              {tag_name:"km-1.1b", target_commitish:$source, draft:true, prerelease:true, body:$notes}
+            ' | gh api --method PATCH "$release" --input - > after.json
+          fi
+          verify after.json
+          jq -r -j .body after.json > after.md
+          cmp "$notes" after.md
+          jq -S 'del(.body, .updated_at, .html_url, .assets[].browser_download_url)' before.json > unchanged-before.json
+          jq -S 'del(.body, .updated_at, .html_url, .assets[].browser_download_url)' after.json > unchanged-after.json
+          cmp unchanged-before.json unchanged-after.json
