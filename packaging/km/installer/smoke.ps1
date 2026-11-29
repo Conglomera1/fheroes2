@@ -26,6 +26,47 @@ function RunSetup($Executable, $Name, $Options, [switch]$Reject) {
     }
 }
 
+function TestLanguageDialog {
+    Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class LanguageDialog {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindow(string className, IntPtr title);
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    public static extern int GetExtendedStyle(IntPtr window, int index);
+    [DllImport("user32.dll")]
+    public static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
+}
+'@
+
+    $process = Start-Process -FilePath $Installer -ArgumentList '/NORESTART' -PassThru
+    try {
+        $timeout = (Get-Date).AddSeconds(25)
+        do {
+            $dialog = [LanguageDialog]::FindWindow('TSelectLanguageForm', [IntPtr]::Zero)
+            if ($dialog -ne [IntPtr]::Zero -and [LanguageDialog]::IsWindowVisible($dialog)) { break }
+            Start-Sleep -Milliseconds 100
+        } while (!$process.HasExited -and (Get-Date) -lt $timeout)
+        # GWL_EXSTYLE = -20, WS_EX_TOPMOST = 8.
+        if ($dialog -eq [IntPtr]::Zero -or ![LanguageDialog]::IsWindowVisible($dialog) -or
+            !([LanguageDialog]::GetExtendedStyle($dialog, -20) -band 8)) {
+            throw 'The initial language dialog is missing or can stay behind ordinary windows'
+        }
+        # Close the language picker without installing anything.
+        if (![LanguageDialog]::PostMessage($dialog, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) -or
+            !$process.WaitForExit(15000) -or $process.ExitCode -eq 0) {
+            throw 'Unable to cancel the initial language dialog'
+        }
+        Write-Host 'PASS initial language dialog is visible above ordinary windows and can be cancelled'
+    } finally {
+        if (!$process.HasExited) { Stop-Process -Id $process.Id -Force }
+    }
+}
+
 function Snapshot($Folder) {
     $map = @{}
     foreach ($file in Get-ChildItem -LiteralPath $Folder -Recurse -File -Force) {
@@ -49,6 +90,14 @@ $header = [BitConverter]::ToInt32($exe, 0x3c)
 if ([BitConverter]::ToUInt16($exe, 0) -ne 0x5a4d -or [BitConverter]::ToUInt32($exe, $header) -ne 0x4550 -or
     [BitConverter]::ToUInt16($exe, $header + 4) -ne 0x14c -or [BitConverter]::ToUInt16($exe, $header + 24) -ne 0x10b) {
     throw 'The installer is not an x86 executable'
+}
+
+TestLanguageDialog
+
+$docs = Join-Path $Payload 'common/Knight Mod/docs'
+if (!(Select-String -LiteralPath "$docs/Readme.txt" -SimpleMatch 'November 29, 2026' -Quiet) -or
+    !(Select-String -LiteralPath "$docs/Readme_FR.txt" -SimpleMatch '29 novembre 2026' -Quiet)) {
+    throw 'Expected both Readme files dated November 29, 2026'
 }
 
 $fixtures = @{
@@ -95,6 +144,13 @@ New-Item -ItemType Directory $userSettings -Force | Out-Null
 Set-Content -LiteralPath "$userSettings/knight_mod.ini" -Value 'test-existing-settings'
 $userIniHash = (Get-FileHash -LiteralPath "$userSettings/knight_mod.ini").Hash
 
+$programs = [Environment]::GetFolderPath('CommonPrograms')
+$fheroes2Menu = Join-Path $programs 'fheroes2'
+$startMenu = Join-Path $fheroes2Menu 'Knight Mod'
+$baseLink = Join-Path $fheroes2Menu 'fheroes2.lnk'
+$previousMenu = Join-Path $programs 'Knight Mod'
+$shortcuts = New-Object -ComObject WScript.Shell
+
 foreach ($arch in @('x86', 'x64')) {
     $directory = Join-Path $work "fheroes2 $arch"
     $original = Snapshot $directory
@@ -103,6 +159,14 @@ foreach ($arch in @('x86', 'x64')) {
         $options = '/LANG=french /TASKS='
         $locale = 'fr'
         $readme = 'Readme_FR.txt'
+        New-Item -ItemType Directory $fheroes2Menu,$previousMenu -Force | Out-Null
+        $link = $shortcuts.CreateShortcut($baseLink)
+        $link.TargetPath = "$directory/fheroes2.exe"
+        $link.Save()
+        $baseLinkHash = (Get-FileHash -LiteralPath $baseLink).Hash
+        $legacyLink = $shortcuts.CreateShortcut("$previousMenu/Readme.lnk")
+        $legacyLink.TargetPath = "$directory/Readme.txt"
+        $legacyLink.Save()
     } else {
         $options = "/DIR=`"$directory`" /LANG=english /TASKS="
         $locale = 'en'
@@ -125,17 +189,30 @@ foreach ($arch in @('x86', 'x64')) {
         throw 'The launcher language does not match the installer'
     }
 
-    $startMenu = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Knight Mod'
-    $shortcuts = New-Object -ComObject WScript.Shell
+    if (($arch -eq 'x86') -and (Test-Path -LiteralPath "$previousMenu/Readme.lnk")) {
+        throw 'The old Start menu shortcut was not removed'
+    }
     $readmeLink = $shortcuts.CreateShortcut("$startMenu/Readme.lnk").TargetPath
     if ([IO.Path]::GetFullPath($readmeLink) -ne [IO.Path]::GetFullPath("$directory/Knight Mod/docs/$readme")) {
         throw 'The Start menu Readme shortcut points to the wrong language or folder'
+    }
+
+    $uninstallShortcut = if ($locale -eq 'fr') { 'Désinstaller Knight Mod.lnk' } else { 'Uninstall Knight Mod.lnk' }
+    $uninstallLink = $shortcuts.CreateShortcut((Join-Path $startMenu $uninstallShortcut))
+    if ($uninstallLink.IconLocation -notmatch '[/\\]shell32\.dll,\s*31$') {
+        throw "Uninstall shortcut uses the wrong icon: $($uninstallLink.IconLocation)"
     }
 
     $uninstallers = @(Get-ChildItem "$directory/Knight Mod/uninstall" -Filter 'unins*.exe')
     if ($uninstallers.Count -ne 1) { throw 'Missing standalone Knight Mod uninstaller' }
     RunSetup $uninstallers[0].FullName "uninstall-$arch" ''
     AssertPreserved $directory $original
+    if (Test-Path -LiteralPath $startMenu) { throw 'The Knight Mod Start menu group was not removed' }
+    if ($arch -eq 'x86') {
+        if ((Get-FileHash -LiteralPath $baseLink).Hash -ne $baseLinkHash) { throw 'The original Start menu shortcut changed' }
+        Remove-Item -LiteralPath $baseLink
+        Remove-Item -LiteralPath $fheroes2Menu
+    }
     $remaining = @((Snapshot $directory).Keys | Where-Object { !$original.ContainsKey($_) })
     if ($remaining.Count) {
         Get-Content -LiteralPath "$work/uninstall-$arch.log" | Select-Object -Last 60
